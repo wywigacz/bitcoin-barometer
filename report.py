@@ -33,6 +33,7 @@ SRC_NOTE = {
     "dxy": "a stronger dollar usually hurts", "ndx": "change over the last 3 months", "vix": "higher = more fear", "rates": "change over 6 months, percentage points",
     "pi": "below 1 = no warning", "halving": "days since the last halving",
 }
+CUR = "USD"                                         # currency shown on the page; write_dashboard switches it to EUR
 MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
@@ -117,7 +118,7 @@ def forecast_cards(res):
         cards += f"""<article class="card fc">
 <header><h3>In {f['horizon']} days</h3>{badge}</header>
 <div class="muted sm">by {f['target']}</div>
-<div class="fc-med">{n(f['p50'])}<small> USD</small></div>
+<div class="fc-med">{n(f['p50'])}<small> {CUR}</small></div>
 <div class="fc-chg {'pos' if chg >= 0 else 'neg'}">{chg:+.1f}% vs today</div>
 <div class="range"><div class="r90" style="left:{pos(f['p10']):.1f}%;width:{pos(f['p90'])-pos(f['p10']):.1f}%"></div>
 <div class="r50" style="left:{pos(f['p25']):.1f}%;width:{pos(f['p75'])-pos(f['p25']):.1f}%"></div>
@@ -150,7 +151,7 @@ def summary_html(res, ens, E):
     p0 = res["price"]
     fc = {f["horizon"]: f for f in res["forecasts"]}
     names = {7: "in a week", 30: "in a month", 90: "in 3 months", 180: "in 6 months"}
-    items = "".join(f'<li><b>{names.get(H, f"in {H} days")}:</b> from {tys(fc[H]["p10"])} to {tys(fc[H]["p90"])} USD</li>' for H in fc)
+    items = "".join(f'<li><b>{names.get(H, f"in {H} days")}:</b> from {tys(fc[H]["p10"])} to {tys(fc[H]["p90"])} {CUR}</li>' for H in fc)
     none = all(h["alpha"] == 0 for h in ens["horizons"].values())
     if none:
         direction = ('<b>Will the price go up or down? We cannot reliably predict that.</b> We checked this against history: '
@@ -162,7 +163,7 @@ def summary_html(res, ens, E):
     nxt = next((u for u in E["upcoming"] if u["cat"] != "nfp"), None)
     ntxt = f'<li><b>Next important event:</b> {html.escape(nxt["title"])} ({nxt["date"]}).</li>' if nxt else ""
     return (f'<section class="card summary reveal"><h3>In short</h3><ul>'
-            f'<li><b>Bitcoin costs {n(p0)} USD today.</b> {res["regime"]}. <span class="muted">(Market score {res["composite"]:+.2f} on a scale from −1 “expensive” to +1 “cheap”.)</span></li>'
+            f'<li><b>Bitcoin costs {n(p0)} {CUR} today.</b> {res["regime"]}. <span class="muted">(Market score {res["composite"]:+.2f} on a scale from −1 “expensive” to +1 “cheap”.)</span></li>'
             f'<li><b>Where could the price be?</b> The ranges given contain the real price in about 4 cases out of 5:<ul class="inner">{items}</ul></li>'
             f'<li>{direction}</li>'
             f'<li><b>What we do well:</b> judging how much the price may swing. In tests on history our ranges were right in about 8 cases out of 10.</li>'
@@ -396,7 +397,7 @@ def why_html(res, ens, E, df):
     pos = ", ".join(low(LABELS[p["key"]]) for p in sg[:3] if p["score"] > 0) or "none clearly"
     neg = ", ".join(low(LABELS[p["key"]]) for p in sg[::-1][:3] if p["score"] < 0) or "none clearly"
     cards.append((f"What the indicators suggest ({H}-day scenario, not a forecast)",
-                  f'<p>If we trusted the indicators, the middle of the forecast would be <b>{n(view["p50"])} USD</b> ({(view["p50"]/p0-1)*100:+.1f}% vs today), and the chance of a rise {view["prob_up"]*100:.0f}%. The biggest contributors:</p>'
+                  f'<p>If we trusted the indicators, the middle of the forecast would be <b>{n(view["p50"])} {CUR}</b> ({(view["p50"]/p0-1)*100:+.1f}% vs today), and the chance of a rise {view["prob_up"]*100:.0f}%. The biggest contributors:</p>'
                   f'<table class="tbl"><tr><th>Factor</th><th>Where it is today</th><th>Effect on the forecast</th></tr>{drv}</table>'
                   f'<p class="muted sm" style="margin-top:8px">Pointing most strongly to a rise: {pos}. Most strongly to a fall: {neg}. '
                   f'Because this method did not pass the test on history, treat it as an interesting scenario, not a forecast.</p>'))
@@ -569,7 +570,7 @@ def touch_html(TC):
     for r in TC["table"]:
         if abs(r["rel"]) < 0.02:
             continue
-        lab = f'{r["level"] / 1000:.0f}k USD'
+        lab = f'{r["level"] / 1000:.0f}k {CUR}'
         rows += (f'<tr><td><b>{lab}</b> <span class="muted sm">({r["rel"] * 100:+.0f}%)</span></td>'
                  + "".join(f'<td>{pc(r[f"p{H}"])}</td>' for H in (7, 30, 90)) + "</tr>")
     c = TC["calib"]
@@ -755,7 +756,8 @@ def judge_html(JD):
         out += (f'<h3 class="ct" style="margin-top:18px">Right now: Kalshi versus our model</h3>'
                 f'<p class="muted sm" style="margin:0 0 10px">Reading from {K.get("now_asof", "")}: prices at the moment of recording, our chance from that day\'s close. We record them every 6 hours and settle them after the markets close '
                 f'(recorded: {K["rows"]}, settled: {K["resolved"]}).</p>'
-                f'<div class="tw"><table class="tbl"><tr><th>Will the price at least once be</th><th>Deadline</th><th>Kalshi market</th><th>Our model</th></tr>{kr}</table></div>')
+                + (f'<p class="muted sm" style="margin:0 0 8px">Kalshi contracts are set in US dollars, so this table shows dollar prices.</p>' if CUR != "USD" else "")
+                + f'<div class="tw"><table class="tbl"><tr><th>Will the price at least once be</th><th>Deadline</th><th>Kalshi market</th><th>Our model</th></tr>{kr}</table></div>')
     return out + '</div>'
 
 
@@ -1003,7 +1005,7 @@ def forecast_tiles(res, ens):
         d = f["target"]
         mon = MON[int(d[5:7]) - 1]
         out += (f'<div class="ft"><span class="when">{names.get(H, f"In {H} days")} · {mon} {int(d[8:10])}</span>'
-                f'<div class="rng">{f["p10"] / 1000:.0f} – {f["p90"] / 1000:.0f}<small>k USD</small></div>'
+                f'<div class="rng">{f["p10"] / 1000:.0f} – {f["p90"] / 1000:.0f}<small>k {CUR}</small></div>'
                 f'<div class="cone"><div class="a" style="left:{pos(f["p10"]):.1f}%;width:{pos(f["p90"]) - pos(f["p10"]):.1f}%"></div>'
                 f'<div class="m" style="left:{pos(f["p50"]):.1f}%"></div><div class="n" style="left:{pos(p0):.1f}%"></div></div>'
                 f'<div class="foot"><span>{(f["p10"] / p0 - 1) * 100:+.0f}%</span><span>{(f["p90"] / p0 - 1) * 100:+.0f}%</span></div>'
@@ -1014,7 +1016,7 @@ def forecast_tiles(res, ens):
 def verdict_html(res):
     fc = {f["horizon"]: f for f in res["forecasts"]}
     f = fc.get(30) or list(fc.values())[0]
-    return f'{res["regime"]}. In a month the price will most likely be between <b>{n(f["p10"] / 1000)}k</b> and <b>{n(f["p90"] / 1000)}k</b> USD.'
+    return f'{res["regime"]}. In a month the price will most likely be between <b>{n(f["p10"] / 1000)}k</b> and <b>{n(f["p90"] / 1000)}k</b> {CUR}.'
 
 
 def signals_html(res):
@@ -1057,7 +1059,7 @@ def summary_bullets(res, ens, E):
                      'but this is still very uncertain. For the other periods we cannot reliably predict it.')
     nxt = next((u for u in E["upcoming"] if u["cat"] != "nfp"), None)
     items = [
-        f'<li><div><b>Bitcoin costs {n(p0)} USD today.</b> {res["regime"]}. <span class="muted">(Market score {res["composite"]:+.2f} on a scale from −1 “expensive” to +1 “cheap”.)</span></div></li>',
+        f'<li><div><b>Bitcoin costs {n(p0)} {CUR} today.</b> {res["regime"]}. <span class="muted">(Market score {res["composite"]:+.2f} on a scale from −1 “expensive” to +1 “cheap”.)</span></div></li>',
         '<li><div><b>Where could the price be?</b> The ranges below contain the real price in about 4 cases out of 5. For any number of days you can check this with the slider in the “Forecast” section.</div></li>',
         f'<li><div>{direction}</div></li>',
         '<li><div><b>What we do well:</b> judging how much the price may swing. In tests on history our ranges were right in about 8 cases out of 10.</div></li>',
@@ -1562,7 +1564,32 @@ def markets_html(M, df):
             f'<h3 class="ct" style="margin-top:18px">Bonds</h3><p class="muted sm" style="margin:0 0 8px">Negative: when bonds get more expensive (a flight to safety), Bitcoin usually gets cheaper.</p>{bnd}</div></div>{an}')
 
 
+def _in_eur(res, TCH):
+    """Copies of the results with every price level in euros: history at each day's ECB rate, today's price and
+    forecasts at the latest rate (the forecast is a range of percentage moves, so it only changes scale).
+    Returns (res, TCH, rate series) or the originals with None when no rate is available."""
+    import copy
+    import fx
+    f = res["frame"]["features"]
+    rate = fx.to_eur(f["price"].index)
+    if rate is None or rate.isna().all():
+        return res, TCH, None
+    k = 1 / float(rate.iloc[-1])
+    r = copy.copy(res)
+    r["price"] = res["price"] * k
+    r["forecasts"] = [{**x, **{q: x[q] * k for q in ("p5", "p10", "p25", "p50", "p75", "p90", "p95") if q in x},
+                       **({"view": {**x["view"], "p50": x["view"]["p50"] * k}} if x.get("view") else {})} for x in res["forecasts"]]
+    r["features"] = {**res["features"], **{q: res["features"][q] * k for q in ("price", "realprice") if res["features"].get(q) is not None}}
+    r["frame"] = {**res["frame"], "features": f.assign(price=f["price"] / rate, realprice=f["realprice"] / rate)}
+    if TCH:
+        TCH = {**TCH, "table": [{**x, "level": x["level"] * k} for x in TCH["table"]]}
+    return r, TCH, rate
+
+
 def write_dashboard(res, status, log, stats, ens, E, df, S=None, Rg=None, MKT=None, CF=None, TCH=None, SIM=None, VE=None, JD=None, DT=None, TR=None):
+    global CUR
+    res, TCH, _rate = _in_eur(res, TCH)
+    CUR = "USD" if _rate is None else "EUR"
     fr = res["frame"]
     reg_tiles, reg_verdict = regularity_html(Rg)
     scan_head, scan_body = scan_html(S)
@@ -1588,6 +1615,7 @@ def write_dashboard(res, status, log, stats, ens, E, df, S=None, Rg=None, MKT=No
     if pdata:
         data["plan"] = pdata
     data["view"] = [x["view"]["p50"] for x in res["forecasts"]]
+    data["cur"] = CUR
     data["up"] = [round(x["prob_up"], 4) for x in res["forecasts"]]
     evd = E["events"]
     sel = evd[((evd["kind"] == "curated") | ((evd["cat"] == "hack") & (evd["imp"] >= 2))) & (evd["date"] <= price.index[-1])]
@@ -1600,12 +1628,13 @@ def write_dashboard(res, status, log, stats, ens, E, df, S=None, Rg=None, MKT=No
 
     page = (TEMPLATE
             .replace("%%PRICE%%", n(res["price"]))
+            .replace("%%CUR%%", CUR)
             .replace("%%ASOF%%", res["asof"])
             .replace("%%NOW%%", _now_str())
             .replace("%%NEVENTS%%", n(len(E["events"][E["events"]["date"] <= price.index[-1]]), 0))
             .replace("%%NSIG%%", str(sum(1 for p in res["signals"] if p["weight"] > 0)))
             .replace("%%DELTAS%%", delta("Today", d1) + delta("7 days", d7) + delta("30 days", d30) + delta("1 year", d365))
-            .replace("%%ATH%%", f'{(res["price"]/ath-1)*100:.0f}% from the record of {n(ath)} USD ({ath_date:%Y-%m-%d})')
+            .replace("%%ATH%%", f'{(res["price"]/ath-1)*100:.0f}% from the record of {n(ath)} {CUR} ({ath_date:%Y-%m-%d})')
             .replace("%%GAUGE%%", baro_svg(res["composite"]))
             .replace("%%ISOBARS%%", isobars_svg())
             .replace("%%PRICERAW%%", f"{res['price']:.0f}")

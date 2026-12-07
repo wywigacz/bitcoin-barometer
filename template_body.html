@@ -12,8 +12,8 @@
 <section class="hero">
  %%ISOBARS%%
  <div>
-  <div class="dateline rise"><span class="eyebrow">Price report · Bitcoin / USD</span><span class="chip mono">daily close %%ASOF%% (UTC) · updated %%NOW%%</span></div>
-  <div class="bigprice rise" style="animation-delay:.06s"><span data-count="%%PRICERAW%%">%%PRICE%%</span><small>USD</small></div>
+  <div class="dateline rise"><span class="eyebrow">Price report · Bitcoin / %%CUR%%</span><span class="chip mono">daily close %%ASOF%% (UTC) · updated %%NOW%%</span></div>
+  <div class="bigprice rise" style="animation-delay:.06s"><span data-count="%%PRICERAW%%">%%PRICE%%</span><small>%%CUR%%</small></div>
   <p class="verdict rise" style="animation-delay:.12s">%%VERDICT%%</p>
   <div class="deltas rise" style="animation-delay:.18s">%%DELTAS%%</div>
   <p class="muted sm" style="margin:14px 0 0">%%ATH%%</p>
@@ -32,7 +32,7 @@
  <div class="panel scen">
   <div class="readout">
    <span class="eyebrow" id="hzlabel">In 30 days</span>
-   <div class="big" id="hzmain">70k – 93k <small>USD</small></div>
+   <div class="big" id="hzmain">70k – 93k <small>%%CUR%%</small></div>
    <div class="muted sm" id="hzdate">Nov 27</div>
    <input type="range" id="hz" min="1" max="180" step="1" value="30" aria-label="How many days ahead">
    <div class="quick" id="quick"><button data-h="7">Week</button><button data-h="30" class="on">Month</button><button data-h="90">3 months</button><button data-h="180">6 months</button></div>
@@ -66,7 +66,7 @@
  <div class="panel" style="margin-top:18px"><h3 class="ct">Where are we in the 4-year cycle?</h3>
   <p class="muted sm" style="margin:0 0 12px">About every 4 years there is a halving: the reward for the people “mining” Bitcoin is cut in half. Historically, prices rose for about 1.5 years after it, then fell.</p>
   %%CYCLE%%
-  <div class="facts"><div class="fact"><span>Average purchase price of coins</span><b>%%REAL%% USD</b></div><div class="fact"><span>Holders' profit (MVRV)</span><b>%%MVRV%%</b></div><div class="fact"><span>Market score</span><b>%%COMP%%</b></div></div></div>
+  <div class="facts"><div class="fact"><span>Average purchase price of coins</span><b>%%REAL%% %%CUR%%</b></div><div class="fact"><span>Holders' profit (MVRV)</span><b>%%MVRV%%</b></div><div class="fact"><span>Market score</span><b>%%COMP%%</b></div></div></div>
  <div class="panel" style="margin-top:18px"><h3 class="ct">Market score over time (green: cheap, red: expensive)</h3><div class="chart" id="chart2"><div class="tip" id="tip2"></div></div></div>
 </section>
 
@@ -162,7 +162,7 @@ window.__BTC__=%%DATA%%;
 %%CHARTJS%%
 /* --- new interactions --- */
 (function(){
-const D=window.__BTC__,N=D.dates.length,P0=D.price[N-1],LAST=D.dates[N-1];
+const D=window.__BTC__,CUR=D.cur||'USD',N=D.dates.length,P0=D.price[N-1],LAST=D.dates[N-1];
 const root=document.documentElement,sget=k=>{try{return localStorage.getItem(k)}catch(e){return null}},sset=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const tgb=document.getElementById('tg');
 const saved=sget('theme');if(saved==='light'||saved==='dark')root.setAttribute('data-theme',saved);
@@ -206,8 +206,8 @@ function draw(){if(!dEl)return;const h=+hz.value,W=Math.max(dEl.clientWidth,280)
  s+=`</svg>`;dEl.innerHTML=s;
  const days=Math.round(h),dt=new Date((LAST+days)*864e5);
  document.getElementById('hzlabel').textContent=days===1?'Tomorrow':'In '+days+' days';document.getElementById('hzdate').textContent=dt.toLocaleDateString('en-US',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
- document.getElementById('hzmain').innerHTML=nb(q[1]/1000)+'k – '+nb(q[5]/1000)+'k <small>USD</small>';document.getElementById('hzmid').textContent=nb(q[3])+' USD';
- document.getElementById('hzup').textContent=Math.round(lerp(UP,h)*100)+'%';const vv=P0*Math.exp(zv);document.getElementById('hzview').textContent=nb(vv)+' USD ('+(vv/P0-1>=0?'+':'')+((vv/P0-1)*100).toFixed(1)+'%)';
+ document.getElementById('hzmain').innerHTML=nb(q[1]/1000)+'k – '+nb(q[5]/1000)+'k <small>'+CUR+'</small>';document.getElementById('hzmid').textContent=nb(q[3])+' '+CUR;
+ document.getElementById('hzup').textContent=Math.round(lerp(UP,h)*100)+'%';const vv=P0*Math.exp(zv);document.getElementById('hzview').textContent=nb(vv)+' '+CUR+' ('+(vv/P0-1>=0?'+':'')+((vv/P0-1)*100).toFixed(1)+'%)';
  document.querySelectorAll('#quick button').forEach(b=>b.classList.toggle('on',+b.dataset.h===days));}
 if(hz){hz.addEventListener('input',draw);document.querySelectorAll('#quick button').forEach(b=>b.onclick=()=>{hz.value=b.dataset.h;draw();});draw();let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(draw,120);});}
 })();
