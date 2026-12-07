@@ -919,6 +919,56 @@ def track_html(stats, ens=None):
                '<div class="card tile"><span class="muted sm">Direction right</span><b>not applicable</b><span class="muted sm">the forecasts were neutral (middle equal to today\'s price), so they did not point in any direction</span></div></div>')) + hist
 
 
+ABOUT_STEPS = [
+    ("Collects data", "Every 6 hours a free GitHub server downloads fresh data from public sources. No API keys and no paid data."),
+    ("Checks it", "Each series is checked for gaps and impossible values. If a source does not respond, it turns red on this page and the forecast uses the rest."),
+    ("Rates the market", "Indicators compare today with Bitcoin's history and give one score, from −1 “expensive” to +1 “cheap”."),
+    ("Forecasts a range", "The model estimates how much the price may swing and turns that into ranges of likely prices for 7 to 180 days. "
+                          "It says 50/50 for up or down, unless a method beat the guess “the price stays the same” on history."),
+    ("Tests itself", "Every forecast is saved with its date and code version. When its time is up, it is scored against the real price. "
+                     "The results are on this page, the bad ones too."),
+    ("Publishes", "The page is rebuilt and saved on GitHub. Every past version stays there, so nothing can be changed quietly."),
+]
+ABOUT_DATA = [
+    ("Bitcoin price", "Daily price, volume, highs and lows. Prices in the US and in South Korea for comparison.", "Bitstamp, Coinbase, Upbit"),
+    ("Bitcoin network", "Average price at which holders bought, mining power, miner income, fees, transactions.", "CoinMetrics, Blockchain.com, mempool.space"),
+    ("Traders and leverage", "Funding rates, open positions, leverage history, options and the swings they price in.", "OKX, Binance, Deribit, Bybit"),
+    ("Big players", "ETF flows, Strategy purchases, top traders on Hyperliquid, government wallets, fund positions.", "TFTC, Bitbo, Hyperliquid, CFTC"),
+    ("Economy and markets", "Stocks, bonds, gold, oil, currencies, about 250 world market series, dollar liquidity, interest rates.", "Yahoo Finance, NY Fed, US Treasury, FRED"),
+    ("Crypto market", "Stablecoin supply and prices, Bitcoin's share of the crypto market, DeFi.", "DefiLlama, CoinGecko"),
+    ("Mood and attention", "Fear &amp; Greed index, Wikipedia page views in 11 languages, news tone, Hacker News, world events since 2011.", "alternative.me, Wikipedia, GDELT, Hacker News"),
+    ("Betting markets", "Bets on whether Bitcoin touches a price, used to check our own chances.", "Polymarket, Kalshi"),
+    ("Wild cards", "Space weather, weather in mining regions, calendar effects. Most likely they mean nothing, and the tests check that.", "GFZ, weather services"),
+    ("Exchange rate", "Euro rate used to show prices in EUR.", "European Central Bank"),
+]
+
+
+def about_html(status):
+    import changes
+    ok, tot, _ = sources_html(status)
+    steps = "".join(f'<li><b>{a}</b><span>{b}</span></li>' for a, b in ABOUT_STEPS)
+    rows = "".join(f'<tr><td><b>{a}</b></td><td>{b}</td><td class="muted">{c}</td></tr>'
+                   for a, b, c in ABOUT_DATA)
+    def item(d, t, w):
+        ts = pd.Timestamp(d)
+        return (f'<li><time datetime="{d}">{MON[ts.month - 1]} {ts.day}, {ts.year}</time>'
+                f'<div><b>{html.escape(t)}</b><span>{html.escape(w)}</span></div></li>')
+    ch = [item(*x) for x in changes.CHANGES]
+    recent, older = ch[:6], ch[6:]
+    more = (f'<details class="chg-more"><summary>Show {len(older)} earlier changes</summary><ol class="chg">{"".join(older)}</ol></details>'
+            if older else "")
+    return (f'<div class="panel"><h3 class="ct">How it works, step by step</h3><ol class="howsteps">{steps}</ol></div>'
+            f'<div class="panel" style="margin-top:18px"><h3 class="ct">What data it collects</h3>'
+            f'<p class="muted sm" style="margin:0 0 12px">Only public market and network data. Right now {ok} of {tot} main sources respond; '
+            f'the full list with their status is in the “Methods” section.</p>'
+            f'<div class="tw"><table class="tbl about-data"><tr><th>What</th><th>Examples</th><th>From</th></tr>{rows}</table></div>'
+            f'<p class="note"><b>Nothing about you.</b> The page has no ads, cookies or analytics. It remembers only your light or dark choice, in your own browser. '
+            f'Fonts load from Google Fonts, so Google sees your IP address when the page opens.</p></div>'
+            f'<div class="panel" style="margin-top:18px"><h3 class="ct">Recent changes and why</h3>'
+            f'<p class="muted sm" style="margin:0 0 12px">Changes to how the page works. The data itself updates every 6 hours and is not listed here.</p>'
+            f'<ol class="chg">{"".join(recent)}</ol>{more}</div>')
+
+
 def sources_html(status):
     ok = sum(1 for _, s, _ in status if s == "OK")
     pills = "".join(f'<div class="pill {"ok" if s == "OK" else "bad"}" title="{html.escape(i)}"><i></i>{html.escape(nm)}</div>'
@@ -1087,6 +1137,39 @@ TRADER_CSS = (".tj{border:1px solid var(--line);border-radius:14px;padding:14px 
               ".tj dd{margin:0}.tj .foot{font-size:12.5px;color:var(--muted)}")
 
 
+_FX = None
+
+
+def _eur(r):
+    """Euro price of a journal entry: saved since Dec 7, 2026; for older entries from the ECB rate of that day."""
+    global _FX
+    v = r.get("price_eur")
+    if v is not None and not pd.isna(v):
+        return float(v)
+    if _FX is None:
+        import fx
+        _FX = pd.read_csv(fx.FX_CSV, index_col=0, parse_dates=True)["eurusd"] if fx.FX_CSV.exists() else pd.Series(dtype=float)
+    k = _FX.loc[:pd.Timestamp(str(r["ts"])[:10])]
+    return float(r["price_usd"]) / float(k.iloc[-1]) if len(k) else None
+
+
+def _tj_currencies(log):
+    """One sentence: how the price changed since the first entry in USD, EUR and PLN (log is newest first)."""
+    a, b = log[-1], log[0]
+    ea, eb = _eur(a), _eur(b)
+    pc = lambda x, y: f"{(y / x - 1) * 100:+.1f}%"
+    if ea is None or eb is None:
+        return ""
+    return (f"Since the first entry ({str(a['local'])[:10]}) the price of Bitcoin changed by {pc(ea, eb)} in EUR, "
+            f"{pc(float(a['price_usd']), float(b['price_usd']))} in USD and {pc(float(a['price_pln']), float(b['price_pln']))} in PLN. "
+            "The differences come only from exchange rates.")
+
+
+JOURNAL_CUR_NOTE = ("Prices are shown in euros since Dec 7, 2026. The trader keeps its money in zloty and decides in zloty, "
+                    "so the currency shown does not change any decision, and the journal was not reset. "
+                    "Older entries quote the price in dollars, as they were written; the header of each entry shows the euro price at that day's ECB rate.")
+
+
 def _tj_card(r):
     """One trader journal entry: what I see, what I do and why, when I'll change my mind."""
     zl = lambda v: f"{v:,.0f} PLN"
@@ -1094,9 +1177,11 @@ def _tj_card(r):
     lab, cls = {"KUP": ("buy", "pos"), "SPRZEDAJ": ("sell", "neg"), "TRZYMAJ": ("waiting", "muted")}[r["action"]]
     amt = f" {zl(r['amount_pln'])}" if r["action"] != "TRZYMAJ" else ""
     w_after = r["btc"] * r["price_pln"] / r["value"] if r["value"] else 0
-    usd = f'{r["price_usd"]:,.0f}'
+    usd = f'{r["price_usd"]:,.0f} USD'
+    e = _eur(r)
+    usd = f"{e:,.0f} EUR · {usd}" if e else usd
     return (f'<article class="tj"><h4><span>{html.escape(str(r["local"]))}</span><span class="tag {cls}">{lab}{amt}</span>'
-            f'<span class="muted sm">price {zl(r["price_pln"])} ({usd} USD)</span></h4>'
+            f'<span class="muted sm">price {zl(r["price_pln"])} ({usd})</span></h4>'
             + f'<dl><div><dt>What I see</dt><dd>{html.escape(str(r["seen"]))}</dd></div>'
             f'<div><dt>What I do and why</dt><dd>{html.escape(str(r["do"]))}</dd></div>'
             f'<div><dt>When I\'ll change my mind</dt><dd>{html.escape(str(r["change"]))}</dd></div></dl>'
@@ -1133,7 +1218,8 @@ def trader_html(TR):
             f'<h3 class="ct" style="margin:0 0 12px">Virtual trader: a decision about every 6 hours</h3>'
             f'<p class="muted sm" style="margin:0 0 12px">Since Oct 31, 2026 the trader checks the market at every update (around 1:00, 7:00, 13:00 and 19:00 Polish time) '
             f'and, at the current price, decides whether to buy, sell or wait, and for how much. Goal: as many zloty (PLN) as possible over the long run. Each entry says what the trader sees, what it does '
-            f'and at what price it will change its mind. Entries are only ever added, never edited. So far {TR["n"]} decisions, including {TR["n_trades"]} trades.</p>'
+            f'and at what price it will change its mind. Entries are only ever added, never edited. So far {TR["n"]} decisions, including {TR["n_trades"]} trades. '
+            f'{_tj_currencies(TR["log"])}</p>'
             f'<div class="tiles">{tl}</div>'
             f'<div class="panel" style="margin-top:18px"><h3 class="ct">Journal (newest first)</h3>{cards}'
             f'<p style="margin:14px 0 0"><a href="journal.html"><b>The full trader journal →</b></a></p></div>'
@@ -1164,6 +1250,7 @@ def write_journal(TR):
             '<p class="sm"><a href="index.html">← Bitcoin Barometer</a></p><h1>Virtual trader journal</h1>'
             f'<p class="muted">A decision about every 6 hours since Oct 31, 2026. Portfolio {zl(TR["value"])} on deposits of {zl(TR["deposited"])}; '
             f'regular buying would have {zl(TR["dca_value"])}. An experiment with virtual money, not investment advice.</p>'
+            + f'<p class="muted sm">{JOURNAL_CUR_NOTE} {_tj_currencies(TR["log"])}</p>'
             + f'<p>{_tj_score(TR)}</p>{cards}</main></body></html>')
     (C.DASHBOARD_HTML.parent / "journal.html").write_text(page, encoding="utf-8")
 
@@ -1650,6 +1737,7 @@ def write_dashboard(res, status, log, stats, ens, E, df, S=None, Rg=None, MKT=No
             .replace("%%FCARDS%%", forecast_cards(res))
             .replace("%%SIGNALS%%", signals_html(res))
             .replace("%%GLOSSARY%%", glossary_html())
+            .replace("%%ABOUT%%", about_html(status))
             .replace("%%CONCLUSION%%", conclusion_text(ens))
             .replace("%%WHY%%", why_html(res, ens, E, df))
             .replace("%%MODELS%%", models_html(ens))

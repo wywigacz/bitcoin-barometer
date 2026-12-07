@@ -64,7 +64,8 @@ def _explain(ctx, t, p, w_now, target, action, amt, deposit):
     best = max(SI.STRATS, key=lambda k: p[k])
     chg = ctx["chg24"]
     up = ctx["mom28"] > 0
-    seen = (f"Bitcoin costs {ctx['usd']:,.0f} USD, which is {_zl(ctx['px'])}"
+    cost = (f"{ctx['eur']:,.0f} EUR ({ctx['usd']:,.0f} USD)" if ctx.get("eur") else f"{ctx['usd']:,.0f} USD")
+    seen = (f"Bitcoin costs {cost}, which is {_zl(ctx['px'])}"
             + (f"; {chg * 100:+.1f}% over the last 24 hours" if chg is not None else "")
             + f". Over 28 days the price {'rose' if up else 'fell'} by {abs(np.expm1(ctx['mom28'])) * 100:.1f}%"
             + f", so the trend is {'up' if up else 'down'}. Expected swings: {ctx['vol_y']:.0f}% a year against a typical {ctx['vol_n']:.0f}%"
@@ -126,7 +127,12 @@ def run(df, sig, VE=None):
         storm = float(VE["burza7"]["p_now"]) if VE and VE.get("burza7") else None
     except Exception:
         pass
-    ctx = {"usd": usd, "px": px, "chg24": usd / open24 - 1 if open24 else None, "mom28": mom28, "px28": c28 * fx,
+    try:
+        import fx as fxrate                                       # "fx" is the USD/PLN rate in this function
+        eurusd = float(fxrate.update().iloc[-1])                    # only for showing the price in EUR; decisions stay in PLN
+    except Exception:
+        eurusd = None
+    ctx = {"usd": usd, "eur": usd / eurusd if eurusd else None, "px": px, "chg24": usd / open24 - 1 if open24 else None, "mom28": mom28, "px28": c28 * fx,
            "vol_y": float(x["sig"] * np.sqrt(365) * 100), "vol_n": float(x["sig_norm"] * np.sqrt(365) * 100), "storm": storm}
     new = None
     if may_write and due:
@@ -154,7 +160,7 @@ def run(df, sig, VE=None):
                 action = "SPRZEDAJ"
         ex = _explain(ctx, t_live, p, w_now, target, action, amt, deposit)
         new = {"ts": now.strftime("%Y-%m-%d %H:%M"), "local": now.tz_localize("UTC").tz_convert(TZ).strftime("%Y-%m-%d %H:%M"),
-               "price_usd": round(usd, 2), "usdpln": round(fx, 4), "price_pln": round(px, 2), "src": f"{src}, {fx_src} rate",
+               "price_usd": round(usd, 2), "price_eur": round(usd / eurusd, 2) if eurusd else None, "usdpln": round(fx, 4), "price_pln": round(px, 2), "src": f"{src}, {fx_src} rate",
                "deposit": deposit, "action": action, "amount_pln": round(amt, 2), "target": round(target, 4), "w_before": round(w_now, 4),
                "btc_before": btc0, "btc_after": btc, "btc": btc, "cash": round(cash, 2), "value": round(cash + btc * px, 2),
                "deposited": dep, "dca_btc": dca_btc, "dca_value": round(dca_btc * px, 2), "last_month": ym,
